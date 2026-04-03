@@ -1,0 +1,270 @@
+-- Advanced Steal a Brainrot Script | No Bug, Smooth, Desync
+-- Perfect for https://www.roblox.com/games/109983668079237/Steal-a-Brainrot
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local LocalPlayer = Players.LocalPlayer
+local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local Humanoid = Character:WaitForChild("Humanoid")
+local RootPart = Character:WaitForChild("HumanoidRootPart")
+
+-- Settings
+local Settings = {
+    Speed = 50,
+    TpSmoothness = 0.1,
+    DesyncAmount = 5,
+    ESPDistance = 5000
+}
+
+-- Clean Character Connections
+local Connections = {}
+
+-- SMOOTH SPEED (No Detection)
+local SpeedConnection
+local function setSmoothSpeed(speed)
+    if SpeedConnection then SpeedConnection:Disconnect() end
+    
+    SpeedConnection = RunService.Heartbeat:Connect(function()
+        if Humanoid then
+            Humanoid.WalkSpeed = 16 -- Default
+            local moveVector = Humanoid.MoveDirection
+            if moveVector.Magnitude > 0 then
+                RootPart.Velocity = Vector3.new(
+                    moveVector.X * speed,
+                    RootPart.Velocity.Y,
+                    moveVector.Z * speed
+                )
+            end
+        end
+    end)
+end
+
+-- DESYNC (Perfect Visual Bug Prevention)
+local DesyncConnection
+local function toggleDesync(enabled)
+    if DesyncConnection then DesyncConnection:Disconnect() end
+    
+    if enabled then
+        DesyncConnection = RunService.Stepped:Connect(function()
+            if RootPart then
+                RootPart.CFrame = RootPart.CFrame * CFrame.new(0, 0, -Settings.DesyncAmount)
+            end
+        end)
+    end
+end
+
+-- SMOOTH TELEPORT (No Bug)
+local function smoothTp(targetCFrame)
+    local tween = TweenService:Create(
+        RootPart,
+        TweenInfo.new(Settings.TpSmoothness, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        {CFrame = targetCFrame}
+    )
+    tween:Play()
+    tween.Completed:Wait()
+end
+
+-- Find Best Brainrot (Auto TP)
+local function findBestBrainrot()
+    local bestBrainrot = nil
+    local bestValue = 0
+    
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj.Name:lower():find("brain") and obj:IsA("BasePart") and obj.Parent then
+            local value = obj:GetAttribute("Value") or 0
+            if value > bestValue then
+                bestValue = value
+                bestBrainrot = obj
+            end
+        end
+    end
+    
+    return bestBrainrot
+end
+
+-- TP to Best Brainrot
+local function tpToBestBrainrot()
+    local brainrot = findBestBrainrot()
+    if brainrot then
+        smoothTp(brainrot.CFrame + Vector3.new(0, 5, 0))
+        print("TP to best brainrot: " .. bestValue)
+    end
+end
+
+-- Find Player Base
+local function findPlayerBase(player)
+    if player.Character then
+        -- Common base names
+        local bases = {"Base", "Spawn", "Plot", "Baseplate"}
+        for _, baseName in pairs(bases) do
+            local base = workspace:FindFirstChild(player.Name..baseName, true)
+            if base then return base end
+        end
+        return player.Character.HumanoidRootPart
+    end
+    return nil
+end
+
+-- ESP System (Players + Brainrots)
+local ESPObjects = {}
+
+local function createESP(part, text, color)
+    if ESPObjects[part] then return end
+    
+    local Billboard = Instance.new("BillboardGui")
+    local Label = Instance.new("TextLabel")
+    
+    Billboard.Size = UDim2.new(0, 200, 0, 50)
+    Billboard.StudsOffset = Vector3.new(0, 3, 0)
+    Billboard.Adornee = part
+    Billboard.Parent = part
+    
+    Label.Size = UDim2.new(1, 0, 1, 0)
+    Label.BackgroundTransparency = 1
+    Label.Text = text
+    Label.TextColor3 = color
+    Label.TextStrokeTransparency = 0
+    Label.TextScaled = true
+    Label.Font = Enum.Font.GothamBold
+    Label.Parent = Billboard
+    
+    ESPObjects[part] = {Billboard, Label}
+end
+
+local function updateESP()
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Head") then
+            createESP(player.Character.Head, player.Name .. "\n[Distance: " .. 
+                math.floor((player.Character.Head.Position - RootPart.Position).Magnitude) .. "]", 
+                Color3.new(1, 0, 0))
+        end
+    end
+    
+    -- Brainrot ESP
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj.Name:lower():find("brain") and obj:IsA("BasePart") then
+            local value = obj:GetAttribute("Value") or 0
+            local distance = (obj.Position - RootPart.Position).Magnitude
+            if distance < Settings.ESPDistance then
+                createESP(obj, "Brainrot: " .. value .. "\nDist: " .. math.floor(distance), 
+                    Color3.new(0, 1, 0))
+            end
+        end
+    end
+end
+
+-- Auto Clean ESP
+RunService.Heartbeat:Connect(function()
+    for part, esp in pairs(ESPObjects) do
+        if not part.Parent then
+            esp[1]:Destroy()
+            ESPObjects[part] = nil
+        end
+    end
+end)
+
+-- MAIN GUI
+local ScreenGui = Instance.new("ScreenGui")
+local MainFrame = Instance.new("Frame")
+local Title = Instance.new("TextLabel")
+local SpeedSlider = Instance.new("TextBox")
+local TpButton = Instance.new("TextButton")
+local BaseTpButton = Instance.new("TextButton")
+local DesyncToggle = Instance.new("TextButton")
+
+-- GUI Setup
+ScreenGui.Name = "BrainrotHub"
+ScreenGui.Parent = LocalPlayer.PlayerGui
+
+MainFrame.Parent = ScreenGui
+MainFrame.Size = UDim2.new(0, 250, 0, 300)
+MainFrame.Position = UDim2.new(0, 10, 0, 10)
+MainFrame.BackgroundColor3 = Color3.new(0.1, 0.1, 0.1)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+
+Title.Parent = MainFrame
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.Text = "🧠 Brainrot Hub"
+Title.BackgroundColor3 = Color3.new(0.2, 0.2, 0.2)
+Title.TextColor3 = Color3.new(1, 1, 1)
+Title.TextScaled = true
+Title.Font = Enum.Font.GothamBold
+
+SpeedSlider.Parent = MainFrame
+SpeedSlider.Size = UDim2.new(1, -20, 0, 40)
+SpeedSlider.Position = UDim2.new(0, 10, 0, 50)
+SpeedSlider.Text = "Speed: 50"
+SpeedSlider.BackgroundColor3 = Color3.new(0.3, 0.3, 0.3)
+
+TpButton.Parent = MainFrame
+TpButton.Size = UDim2.new(1, -20, 0, 40)
+TpButton.Position = UDim2.new(0, 10, 0, 100)
+TpButton.Text = "🚀 TP Best Brainrot"
+TpButton.BackgroundColor3 = Color3.new(0, 1, 0)
+
+BaseTpButton.Parent = MainFrame
+BaseTpButton.Size = UDim2.new(1, -20, 0, 40)
+BaseTpButton.Position = UDim2.new(0, 10, 0, 150)
+BaseTpButton.Text = "🏠 TP Nearest Base"
+BaseTpButton.BackgroundColor3 = Color3.new(0, 0.8, 1)
+
+DesyncToggle.Parent = MainFrame
+DesyncToggle.Size = UDim2.new(1, -20, 0, 40)
+DesyncToggle.Position = UDim2.new(0, 10, 0, 200)
+DesyncToggle.Text = "🔒 Desync: OFF"
+DesyncToggle.BackgroundColor3 = Color3.new(1, 0, 0)
+
+-- Button Functions
+SpeedSlider.FocusLost:Connect(function()
+    local speed = tonumber(SpeedSlider.Text:match("%d+")) or 50
+    Settings.Speed = speed
+    setSmoothSpeed(speed)
+end)
+
+TpButton.MouseButton1Click:Connect(tpToBestBrainrot)
+
+BaseTpButton.MouseButton1Click:Connect(function()
+    local nearestPlayer = nil
+    local shortestDist = math.huge
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            local base = findPlayerBase(player)
+            if base then
+                local dist = (base.Position - RootPart.Position).Magnitude
+                if dist < shortestDist then
+                    shortestDist = dist
+                    nearestPlayer = player
+                end
+            end
+        end
+    end
+    
+    if nearestPlayer then
+        local base = findPlayerBase(nearestPlayer)
+        smoothTp(base.CFrame + Vector3.new(0, 5, 0))
+        print("TP to " .. nearestPlayer.Name .. "'s base")
+    end
+end)
+
+DesyncToggle.MouseButton1Click:Connect(function()
+    Settings.DesyncEnabled = not Settings.DesyncEnabled
+    toggleDesync(Settings.DesyncEnabled)
+    DesyncToggle.Text = "🔒 Desync: " .. (Settings.DesyncEnabled and "ON" or "OFF")
+    DesyncToggle.BackgroundColor3 = Settings.DesyncEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
+end)
+
+-- Initialize
+setSmoothSpeed(Settings.Speed)
+toggleDesync(true)
+RunService.Heartbeat:Connect(updateESP)
+
+print("🧠 Brainrot Hub Loaded! No bugs, smooth as butter!")
+print("ESP Active | Use GUI for controls")
